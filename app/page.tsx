@@ -5,6 +5,7 @@ import { Details } from "@/components/details";
 import { Area } from "@/components/area";
 import { Faq } from "@/components/faq";
 import { About } from "@/components/about";
+import { SimilarHomes } from "@/components/similar-homes";
 import { Contact } from "@/components/contact";
 import { SiteFooter } from "@/components/site-footer";
 
@@ -18,6 +19,7 @@ export default function ListingPage() {
       <Area />
       <Faq />
       <About />
+      <SimilarHomes />
       <Contact />
       <SiteFooter />
     </main>
