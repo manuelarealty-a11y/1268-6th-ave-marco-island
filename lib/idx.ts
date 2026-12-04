@@ -152,20 +152,25 @@ function mapProperty(p: SimplyRetsProperty, kind: "home" | "condo"): Listing | n
         : "";
   const rawNorm = rawText.replace(/\s+/g, "");
   if (NON_HOME_SUBTYPES.has(subType) || NON_HOME_SUBTYPES.has(rawNorm) || rawText.includes("manufactured")) return null;
-  // Home vs condo, by the feed's own subtype fields. Verified live
-  // Dec 4, 2026: the NABOR feed types condos as Residential (so the
-  // API `type=Residential` returns both homes and condos, and
-  // `type=Condominium` returns nothing — the Admiralty query came back
-  // empty). A condo carries subType/subTypeRaw/subTypeText
-  // "Condominium"; a single-family home carries "Single Family
-  // Residence". The subtype — not the top-level type — is the
-  // discriminator. A listing whose kind does not match is dropped.
+  // Home vs condo, by the feed's own subtype fields. PROBE EVIDENCE
+  // (Dec 4, 2026 — 50 records, Marco Island $675K–$900K): the NABOR
+  // feed types condos as Residential (so the API `type=Residential`
+  // returns both homes and condos, and `type=Condominium` returns
+  // nothing). Real NABOR condos carry subType/subTypeRaw null and
+  // subTypeText "High Rise (8+)" / "Mid Rise (4-7)" / "Low Rise (1-3)"
+  // — the building's height band, with no "condo" anywhere. Real
+  // single-family homes carry subType "SingleFamilyResidence" /
+  // subTypeText "Single Family Residence". So the discriminator is the
+  // "Rise" band in the raw subtype text; the "condo" checks stay as a
+  // fallback for any record that does use the word. A listing whose
+  // kind does not match is dropped.
   const isCondo =
     propType === "condominium" ||
     propType === "cnd" ||
     subType.includes("condo") ||
     rawNorm.includes("condo") ||
-    rawText.includes("condo");
+    rawText.includes("condo") ||
+    rawNorm.includes("rise");
   if (kind === "home" && isCondo) return null;
   if (kind === "condo" && !isCondo) return null;
   // Land and boat slips also arrive typed Residential with no dwelling
@@ -290,20 +295,6 @@ export async function getSimilarListings(filters: SimilarFilters): Promise<IdxRe
         console.error("SimplyRETS API returned a non-array response");
         return [];
       }
-      // TEMPORARY PROBE (Dec 4, 2026): dump the raw type/subtype fields
-      // for every record, so we can see what the real NABOR feed uses to
-      // distinguish condos from homes. Remove after diagnosis.
-      for (const raw of data as SimplyRetsProperty[]) {
-        const pr = raw?.property ?? {};
-        console.log(
-          `SUBTYPE-PROBE mls=${String(raw?.mlsId ?? "")} ` +
-            `type=${JSON.stringify(pr.type ?? null)} ` +
-            `subType=${JSON.stringify(pr.subType ?? null)} ` +
-            `subTypeRaw=${JSON.stringify(pr.subTypeRaw ?? null)} ` +
-            `subTypeText=${JSON.stringify(pr.subTypeText ?? null)} ` +
-            `street=${JSON.stringify(raw?.address?.street ?? null)}`
-        );
-      }
       const excludeAddr = filters.excludeAddress ? normalizeAddress(filters.excludeAddress) : "";
       return data
         .map((p) => mapProperty(p, filters.kind))
@@ -321,41 +312,6 @@ export async function getSimilarListings(filters: SimilarFilters): Promise<IdxRe
       return [];
     }
   };
-
-  // TEMPORARY PROBE (Dec 4, 2026): does type=Condominium return
-  // anything on the real NABOR feed? (The demo API returned nothing,
-  // but the demo may not match NABOR.) Remove after diagnosis.
-  try {
-    const cp = new URLSearchParams();
-    cp.set("type", "Condominium");
-    cp.set("cities", filters.city);
-    cp.set("minprice", "600000");
-    cp.set("maxprice", "725000");
-    cp.set("limit", "5");
-    const cres = await fetchWithRetry(`${SIMPLYRETS_API}?${cp.toString()}`, {
-      headers: { Authorization: auth, Accept: "application/json" },
-    });
-    if (cres && cres.ok) {
-      const cdata: unknown = await cres.json();
-      const carr = Array.isArray(cdata) ? cdata : [];
-      console.log(`SUBTYPE-PROBE type=Condominium returned ${carr.length} records`);
-      for (const raw of carr as SimplyRetsProperty[]) {
-        const pr = raw?.property ?? {};
-        console.log(
-          `SUBTYPE-PROBE-CONDO mls=${String(raw?.mlsId ?? "")} ` +
-            `type=${JSON.stringify(pr.type ?? null)} ` +
-            `subType=${JSON.stringify(pr.subType ?? null)} ` +
-            `subTypeRaw=${JSON.stringify(pr.subTypeRaw ?? null)} ` +
-            `subTypeText=${JSON.stringify(pr.subTypeText ?? null)} ` +
-            `street=${JSON.stringify(raw?.address?.street ?? null)}`
-        );
-      }
-    } else {
-      console.log(`SUBTYPE-PROBE type=Condominium query failed: ${cres ? cres.status : "no response"}`);
-    }
-  } catch (e) {
-    console.log("SUBTYPE-PROBE type=Condominium error:", e);
-  }
 
   // Range ladder — only ONE range is ever used at a time, never a
   // merge of two ranges, and never the wrong property kind:
