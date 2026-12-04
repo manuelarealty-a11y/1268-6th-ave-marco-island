@@ -44,7 +44,7 @@ export async function SimilarHomes() {
   try {
     result = await getSimilarListings({
       city: "Marco Island",
-      type: "Residential",
+      kind: "home",
       minPrice: 700000,
       maxPrice: 850000,
       excludeMls: EXCLUDE_MLS,
