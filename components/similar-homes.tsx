@@ -47,6 +47,13 @@ export async function SimilarHomes() {
       kind: "home",
       minPrice: 700000,
       maxPrice: 850000,
+      // If the primary range yields fewer than 10 homes, widen to
+      // $675K–$900K; if that is still short, keep raising the maximum
+      // above $900K until there are 10 (min never moves, homes only).
+      fallbackMinPrice: 675000,
+      fallbackMaxPrice: 900000,
+      maxStep: 100000,
+      maxCap: 1500000,
       excludeMls: EXCLUDE_MLS,
       excludeAddress: EXCLUDE_ADDRESS,
       limit: 10,
